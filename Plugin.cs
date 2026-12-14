@@ -1,16 +1,23 @@
 using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using BepInEx;
 using BepInEx.Configuration;
 using Comfort.Common;
 using EFT;
 using UnityEngine;
 
+[assembly: AssemblyVersion(Faceblur.Plugin.Version)]
+[assembly: AssemblyFileVersion(Faceblur.Plugin.Version)]
+[assembly: AssemblyInformationalVersion(Faceblur.Plugin.Version)]
+
 namespace Faceblur
 {
-    [BepInPlugin("com.faceblur.mod", "Faceblur", "1.0.0")]
+    [BepInPlugin("com.faceblur.mod", "Faceblur", Plugin.Version)]
     public class Plugin : BaseUnityPlugin
     {
+        internal const string Version = "1.1.0";
+
         enum Cat { Pmc, Scav, Boss, Follower, RaiderRogue, Other }
 
         class Mask
@@ -25,23 +32,26 @@ namespace Faceblur
             public float LastBlocks = float.NaN;
         }
 
+        const string MaskName = "FaceblurMask";
+
         readonly Dictionary<Cat, ConfigEntry<bool>> _catToggle = new Dictionary<Cat, ConfigEntry<bool>>();
         readonly Dictionary<string, Mask> _masks = new Dictionary<string, Mask>();
 
         ConfigEntry<bool> _master;
+        ConfigEntry<bool> _onlyDead;
         ConfigEntry<float> _radius;
         ConfigEntry<float> _blocks;
         ConfigEntry<float> _up;
         ConfigEntry<float> _forward;
         ConfigEntry<float> _right;
         ConfigEntry<float> _maxDist;
-
         Shader _shader;
         float _timer;
 
         void Awake()
         {
             _master = Config.Bind("General", "Enabled", true, "Master switch for the whole mod");
+            _onlyDead = Config.Bind("General", "Show only after death", false, "Hide the mask while a character is alive and show it only once it is dead");
 
             _catToggle[Cat.Pmc] = Config.Bind("Targets", "AI PMC (USEC/BEAR)", true, "Pixelate faces of AI PMCs");
             _catToggle[Cat.Scav] = Config.Bind("Targets", "Scavs", true, "Pixelate faces of regular scavs");
@@ -53,8 +63,8 @@ namespace Faceblur
             _radius = Config.Bind("Look", "Mask half-size (m)", 0.168f, new ConfigDescription("Half of the square's side length", new AcceptableValueRange<float>(0.05f, 0.4f)));
             _blocks = Config.Bind("Look", "Blocks across head", 5f, new ConfigDescription("Fewer = coarser mosaic", new AcceptableValueRange<float>(2f, 20f)));
             _up = Config.Bind("Look", "Offset up (m)", 0.047f, new ConfigDescription("Move mask up from the head bone (character's own up axis)", new AcceptableValueRange<float>(-0.3f, 0.4f)));
-            _forward = Config.Bind("Look", "Offset forward (m)", 0.03f, new ConfigDescription("Move mask in the direction the character faces", new AcceptableValueRange<float>(-0.3f, 0.4f)));
-            _right = Config.Bind("Look", "Offset right (m)", 0f, new ConfigDescription("Move mask to the character's right", new AcceptableValueRange<float>(-0.3f, 0.3f)));
+            _forward = Config.Bind("Look", "Offset forward (m)", 0.03f, new ConfigDescription("Move mask in the direction the character faces (living characters only)", new AcceptableValueRange<float>(-0.3f, 0.4f)));
+            _right = Config.Bind("Look", "Offset right (m)", 0f, new ConfigDescription("Move mask to the character's right (living characters only)", new AcceptableValueRange<float>(-0.3f, 0.3f)));
 
             _maxDist = Config.Bind("Performance", "Max distance (m)", 200f, new ConfigDescription("Masks farther than this are hidden (saves GPU). Raise it if you use a high-zoom scope", new AcceptableValueRange<float>(30f, 600f)));
 
@@ -118,6 +128,7 @@ namespace Faceblur
                 // No hooks on death on purpose: the mask is a child of the head bone,
                 // so it stays on the corpse/ragdoll until the body is despawned.
                 bool on = _master.Value && _catToggle[m.Category].Value;
+                if (on && _onlyDead.Value && !IsDead(m)) on = false;
                 if (on && cam != null && m.Head != null)
                     on = (m.Head.position - camPos).sqrMagnitude <= maxSqr;
                 if (m.Go.activeSelf != on) m.Go.SetActive(on);
@@ -126,14 +137,25 @@ namespace Faceblur
             if (gone != null) foreach (var id in gone) _masks.Remove(id);
         }
 
+        static bool IsDead(Mask m)
+        {
+            if (m.Owner == null) return true; // The Player object can be destroyed before its ragdoll.
+            var hc = m.Owner.HealthController;
+            return hc != null && !hc.IsAlive;
+        }
+
         void TryCreate(Player p)
         {
             Transform head = null;
             try { head = p.PlayerBones.Head.Original; } catch { }
             if (head == null) return;
+            _masks[p.ProfileId] = Build(head, Classify(p), p);
+        }
 
+        Mask Build(Transform head, Cat cat, Player owner)
+        {
             var go = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            go.name = "FaceblurMask";
+            go.name = MaskName;
             DestroyImmediate(go.GetComponent<Collider>()); // must not collide / be hit
             go.transform.SetParent(head, false);
 
@@ -143,10 +165,12 @@ namespace Faceblur
             var mat = new Material(_shader);
             r.sharedMaterial = mat;
 
-            var m = new Mask { Category = Classify(p), Go = go, Head = head, Mat = mat, Owner = p };
-            _masks[p.ProfileId] = m;
+            var m = new Mask { Category = cat, Go = go, Head = head, Mat = mat, Owner = owner };
             Apply(m);
+            return m;
         }
+
+        // ---- appearance ----
 
         void Apply(Mask m)
         {
@@ -172,7 +196,7 @@ namespace Faceblur
             if (cfg != m.LastCfg && m.Owner != null)
             {
                 var root = m.Owner.Transform.Original;
-                Vector3 world = root.up * cfg.x + root.forward * cfg.y + root.right * cfg.z;
+                var world = root.up * cfg.x + root.forward * cfg.y + root.right * cfg.z;
                 m.Go.transform.localPosition = m.Head.InverseTransformVector(world);
                 m.LastCfg = cfg;
             }

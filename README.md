@@ -1,41 +1,17 @@
-# Faceblur (SPT 4.1.6) 
-What the mod does
-• Flat pixel mosaic. A square made of large blocks that always faces the camera and has no depth.
+# Faceblur для SPT 4.1.6
 
-• Blocks adjust based on distance. The mosaic is coarse up close but remains legible from afar.
+Клиентский плагин BepInEx добавляет мозаику на лица персонажей в рейде. Режим `Show only after death` показывает мозаику после смерти персонажа. Настройки доступны в **F12 → Faceblur**.
 
-• Colors are sampled from the scene. The blocks average out the colors beneath them—skin, helmets, balaclavas, shadows.
+## Сборка DLL
 
-• Attached to the head. It moves, falls, and turns along with the character.
+Из папки с проектом запусти:
 
-• Remains on the corpse. The mask is bound to the head bone and does not come off upon death.
+```powershell
+dotnet build .\Faceblur.csproj -c Release -p:SPT=D:\SPT
+```
 
-• Your character remains unaffected.
+Файл появится в `bin\Release\netstandard2.1\Faceblur.dll`. Для установки положи его в `D:\SPT\BepInEx\plugins\Faceblur` рядом с `faceblur.bundle`. Если Faceblur уже установлен, можно использовать имеющийся бандл.
 
-# In-game settings (F12 → Faceblur)
-Each bot type can be toggled individually:
-• AI PMCs (USEC/BEAR)
+## Сборка бандла шейдера
 
-• Scavs
-
-• Bosses
-
-• Boss guards
-
-• Raiders and Rogues
-
-• Others (Cultists, etc.)
-
-Plus a master toggle. You can also adjust the square size, block coarseness, and the mask's offset (up, forward, and right).
-
-# Installation
-1. Copy the Faceblur folder (containing Faceblur.dll and faceblur.bundle) to SPT\BepInEx\plugins\.
-2. Launch the game. Settings can be accessed via F12 (requires BepInEx Configuration Manager).
-
-Uninstallation:
-Simply delete the Faceblur folder.
-
-# Compatibility and Limitations
-• SPT 4.1.6 only; other versions have not been tested.
-
-• positioning may not be perfect at very long distances or extreme viewing angles.
+В Unity 2022.3.x с Built-in Render Pipeline помести `Faceblur.shader` в `Assets\Faceblur`, а `BuildBundle.cs` в `Assets\Editor`. Выбери **Faceblur → Build Bundle**. Готовый `faceblur.bundle` появится в `Assets\Out`.

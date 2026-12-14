@@ -5,7 +5,7 @@
     <LangVersion>9.0</LangVersion>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
     <!-- ПУТЬ К ВАШЕЙ ПАПКЕ SPT (где лежит EscapeFromTarkov.exe), без \ в конце -->
-    <SPT>C:\SPT</SPT>
+    <SPT Condition="'$(SPT)' == ''">D:\SPT</SPT>
     <Managed>$(SPT)\EscapeFromTarkov_Data\Managed</Managed>
   </PropertyGroup>
   <!-- Папка Unity нужна только для сборки шейдера, в плагин не входит -->
@@ -21,8 +21,8 @@
     <Reference Include="UnityEngine.PhysicsModule"><HintPath>$(Managed)\UnityEngine.PhysicsModule.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="UnityEngine.AssetBundleModule"><HintPath>$(Managed)\UnityEngine.AssetBundleModule.dll</HintPath><Private>false</Private></Reference>
   </ItemGroup>
-  <!-- После сборки сам копирует DLL в BepInEx\plugins\Faceblur -->
-  <Target Name="CopyToPlugins" AfterTargets="Build">
+  <!-- Копирование в игру включается явно через -p:DeployToGame=true. -->
+  <Target Name="CopyToPlugins" AfterTargets="Build" Condition="'$(DeployToGame)' == 'true'">
     <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(SPT)\BepInEx\plugins\Faceblur" />
   </Target>
 </Project>
